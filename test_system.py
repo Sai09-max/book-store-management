@@ -16,6 +16,7 @@ Explicitly tests all 10 Test Cases from Section 5 of the Project Specification:
 """
 
 import unittest
+from unittest.mock import patch, MagicMock
 from app import app, db, User, Book, Category, Order, OrderItem
 
 class BookStoreTestCase(unittest.TestCase):
@@ -232,6 +233,89 @@ class BookStoreTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Access denied', response.data)
         print("[PASS] TC10: Unauthorized user accesses page -> Access denied")
+
+    # -------------------------------------------------------------------------
+    # TC11: Automatic Admin Email Notification on Cart & POS Orders
+    # -------------------------------------------------------------------------
+    def test_tc11_admin_email_sent_on_order(self):
+        app.config['MAIL_ENABLED'] = True
+        app.config['MAIL_USERNAME'] = 'store@example.com'
+        app.config['MAIL_PASSWORD'] = 'app-password'
+        app.config['MAIL_DEFAULT_SENDER'] = 'store@example.com'
+        app.config['ADMIN_NOTIFICATION_EMAIL'] = 'owner@example.com'
+        app.config['MAIL_USE_SSL'] = False
+        app.config['MAIL_USE_TLS'] = True
+
+        self.client.post('/login', data={'username': 'cust_test', 'password': 'cust123'})
+        with app.app_context():
+            book = Book.query.filter_by(title="Software Engineering: A Practitioner's Approach").first()
+            book_id = book.id
+            orig_stock = book.stock
+
+        with self.client.session_transaction() as sess:
+            sess['cart'] = {str(book_id): 1}
+
+        with patch('app.smtplib.SMTP') as mock_smtp_cls:
+            mock_smtp = MagicMock()
+            mock_smtp_cls.return_value.__enter__.return_value = mock_smtp
+
+            response = self.client.post('/cart', follow_redirects=True)
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(mock_smtp.login.called)
+            self.assertTrue(mock_smtp.send_message.called)
+
+            sent_msg = mock_smtp.send_message.call_args[0][0]
+            self.assertEqual(sent_msg['To'], 'owner@example.com')
+            self.assertIn('[BookStoreOS] New Order INV-', sent_msg['Subject'])
+
+        # Restore stock after test
+        with app.app_context():
+            book = Book.query.get(book_id)
+            book.stock = orig_stock
+            db.session.commit()
+
+        print("[PASS] TC11: Automatic admin email sent when an order is placed")
+
+    def test_tc12_admin_email_sent_on_pos_order(self):
+        app.config['MAIL_ENABLED'] = True
+        app.config['MAIL_USERNAME'] = 'store@example.com'
+        app.config['MAIL_PASSWORD'] = 'app-password'
+        app.config['MAIL_DEFAULT_SENDER'] = 'store@example.com'
+        app.config['ADMIN_NOTIFICATION_EMAIL'] = 'owner@example.com'
+        app.config['MAIL_USE_SSL'] = False
+        app.config['MAIL_USE_TLS'] = True
+
+        self.client.post('/login', data={'username': 'staff_test', 'password': 'staff123'})
+        with app.app_context():
+            book = Book.query.filter_by(title="Software Engineering: A Practitioner's Approach").first()
+            book_id = book.id
+            orig_stock = book.stock
+
+        with self.client.session_transaction() as sess:
+            sess['pos_cart'] = {str(book_id): 1}
+
+        with patch('app.smtplib.SMTP') as mock_smtp_cls:
+            mock_smtp = MagicMock()
+            mock_smtp_cls.return_value.__enter__.return_value = mock_smtp
+
+            response = self.client.post('/staff/pos', data={
+                'customer_name': 'Walk-in Reader',
+                'customer_phone': '9999999999',
+                'payment_method': 'Cash',
+                'discount_pct': '0',
+                'tax_pct': '5'
+            }, follow_redirects=True)
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(mock_smtp.send_message.called)
+            sent_msg = mock_smtp.send_message.call_args[0][0]
+            self.assertIn('Staff POS Counter', sent_msg.get_body(preferencelist=('plain',)).get_content())
+
+        with app.app_context():
+            book = Book.query.get(book_id)
+            book.stock = orig_stock
+            db.session.commit()
+
+        print("[PASS] TC12: Automatic admin email sent on Staff POS checkout")
 
 if __name__ == '__main__':
     print("=" * 70)

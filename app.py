@@ -13,9 +13,13 @@ Modules Implemented:
 8. Comprehensive Sales Reports Generation
 """
 
+import html
 import os
 import random
+import smtplib
+import threading
 from datetime import datetime, timedelta
+from email.message import EmailMessage
 from functools import wraps
 
 from flask import (
@@ -108,6 +112,174 @@ class StockRemainder(db.Model):
     notified = db.Column(db.Boolean, default=False)
     # relationship to book
     book = db.relationship('Book', backref=db.backref('remainders', lazy='dynamic'))
+
+# ---------------------------------------------------------------------------
+# Helper: notify admin via email when a new order is placed
+# ---------------------------------------------------------------------------
+def get_admin_notification_emails():
+    """Return recipient email addresses for admin order notifications."""
+    configured = (app.config.get('ADMIN_NOTIFICATION_EMAIL') or '').strip()
+    if configured:
+        return [email.strip() for email in configured.split(',') if email.strip()]
+
+    admins = User.query.filter_by(role='admin').all()
+    seen = set()
+    recipients = []
+    for admin in admins:
+        addr = (admin.email or '').strip()
+        if addr and addr not in seen:
+            seen.add(addr)
+            recipients.append(addr)
+    return recipients
+
+
+def _send_email_smtp(mail_cfg, recipients, subject, text_body, html_body):
+    """Send an email over SMTP; logs errors instead of raising into request handlers."""
+    msg = EmailMessage()
+    msg['Subject'] = subject
+    msg['From'] = mail_cfg['sender']
+    msg['To'] = ', '.join(recipients)
+    msg.set_content(text_body)
+    msg.add_alternative(html_body, subtype='html')
+
+    try:
+        if mail_cfg['use_ssl']:
+            with smtplib.SMTP_SSL(mail_cfg['server'], mail_cfg['port'], timeout=15) as smtp:
+                smtp.login(mail_cfg['username'], mail_cfg['password'])
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(mail_cfg['server'], mail_cfg['port'], timeout=15) as smtp:
+                smtp.ehlo()
+                if mail_cfg['use_tls']:
+                    smtp.starttls()
+                    smtp.ehlo()
+                smtp.login(mail_cfg['username'], mail_cfg['password'])
+                smtp.send_message(msg)
+    except Exception as exc:
+        app.logger.error('Failed to send admin order notification email: %s', exc)
+
+
+def notify_admin_new_order(order, items, source='Online Cart'):
+    """Format and dispatch an automatic order notification email to the admin."""
+    if not app.config.get('MAIL_ENABLED', True):
+        return False
+
+    username = (app.config.get('MAIL_USERNAME') or '').strip()
+    password = app.config.get('MAIL_PASSWORD') or ''
+    if not username or not password:
+        app.logger.info('Admin order email skipped: MAIL_USERNAME or MAIL_PASSWORD is not set.')
+        return False
+
+    recipients = get_admin_notification_emails()
+    if not recipients:
+        app.logger.warning('Admin order email skipped: no admin recipient email configured.')
+        return False
+
+    mail_cfg = {
+        'server': app.config.get('MAIL_SERVER', 'smtp.gmail.com'),
+        'port': int(app.config.get('MAIL_PORT', 587)),
+        'use_tls': bool(app.config.get('MAIL_USE_TLS', True)),
+        'use_ssl': bool(app.config.get('MAIL_USE_SSL', False)),
+        'username': username,
+        'password': password,
+        'sender': (app.config.get('MAIL_DEFAULT_SENDER') or username).strip(),
+    }
+
+    customer_email = order.customer.email if order.customer else 'N/A'
+    timestamp_str = (order.created_at or datetime.utcnow()).strftime('%Y-%m-%d %H:%M:%S UTC')
+    subject = f"[BookStoreOS] New Order {order.invoice_no} — ₹{order.net_amount:.2f}"
+
+    text_lines = [
+        f"New Order Received ({source})",
+        "=" * 48,
+        f"Invoice No     : {order.invoice_no}",
+        f"Date/Time      : {timestamp_str}",
+        f"Customer Name  : {order.customer_name}",
+        f"Customer Phone : {order.customer_phone or 'N/A'}",
+        f"Customer Email : {customer_email}",
+        f"Payment Method : {order.payment_method}",
+        "",
+        "Ordered Items:",
+    ]
+    html_rows = []
+    for entry in items:
+        book = entry['book']
+        qty = entry['qty']
+        line_sub = entry['subtotal']
+        stock_note = ""
+        if book.stock <= 0:
+            stock_note = " [OUT OF STOCK]"
+        elif book.stock <= book.min_stock_alert:
+            stock_note = f" [LOW STOCK: {book.stock} left]"
+
+        text_lines.append(
+            f"- {book.title} x{qty} @ ₹{book.price:.2f} = ₹{line_sub:.2f} (Remaining stock: {book.stock}{stock_note})"
+        )
+        html_rows.append(
+            f"<tr>"
+            f"<td style='padding:6px 10px;border:1px solid #ddd;'>{html.escape(book.title)}</td>"
+            f"<td style='padding:6px 10px;border:1px solid #ddd;text-align:center;'>{qty}</td>"
+            f"<td style='padding:6px 10px;border:1px solid #ddd;text-align:right;'>₹{book.price:.2f}</td>"
+            f"<td style='padding:6px 10px;border:1px solid #ddd;text-align:right;'>₹{line_sub:.2f}</td>"
+            f"<td style='padding:6px 10px;border:1px solid #ddd;text-align:center;'>{book.stock}{html.escape(stock_note)}</td>"
+            f"</tr>"
+        )
+
+    text_lines.extend([
+        "",
+        f"Subtotal       : ₹{order.subtotal:.2f}",
+        f"Discount       : -₹{order.discount_amount:.2f} ({order.discount_pct:.1f}%)",
+        f"GST / Tax      : +₹{order.tax_amount:.2f}",
+        f"Net Payable    : ₹{order.net_amount:.2f}",
+    ])
+    text_body = "\n".join(text_lines)
+
+    html_body = f"""
+    <html>
+      <body style="font-family:Arial,sans-serif;color:#222;line-height:1.5;">
+        <h2 style="color:#3d34b8;margin-bottom:6px;">New Order Alert — {html.escape(order.invoice_no)}</h2>
+        <p style="margin-top:0;color:#555;">Source: <strong>{html.escape(source)}</strong> &bull; {html.escape(timestamp_str)}</p>
+        <p>
+          <strong>Customer:</strong> {html.escape(order.customer_name)}<br>
+          <strong>Phone:</strong> {html.escape(order.customer_phone or 'N/A')}<br>
+          <strong>Email:</strong> {html.escape(customer_email)}<br>
+          <strong>Payment:</strong> {html.escape(order.payment_method)}
+        </p>
+        <table style="border-collapse:collapse;width:100%;max-width:680px;margin:12px 0;">
+          <thead>
+            <tr style="background:#f4f3ff;">
+              <th style="padding:8px 10px;border:1px solid #ddd;text-align:left;">Book</th>
+              <th style="padding:8px 10px;border:1px solid #ddd;text-align:center;">Qty</th>
+              <th style="padding:8px 10px;border:1px solid #ddd;text-align:right;">Price</th>
+              <th style="padding:8px 10px;border:1px solid #ddd;text-align:right;">Subtotal</th>
+              <th style="padding:8px 10px;border:1px solid #ddd;text-align:center;">Stock Left</th>
+            </tr>
+          </thead>
+          <tbody>
+            {''.join(html_rows)}
+          </tbody>
+        </table>
+        <p>
+          <strong>Subtotal:</strong> ₹{order.subtotal:.2f}<br>
+          <strong>Discount:</strong> -₹{order.discount_amount:.2f} ({order.discount_pct:.1f}%)<br>
+          <strong>GST / Tax:</strong> +₹{order.tax_amount:.2f}<br>
+          <strong style="font-size:1.1em;color:#0ea57a;">Net Payable: ₹{order.net_amount:.2f}</strong>
+        </p>
+      </body>
+    </html>
+    """
+
+    if app.config.get('MAIL_ASYNC', True) and not app.config.get('TESTING'):
+        thread = threading.Thread(
+            target=_send_email_smtp,
+            args=(mail_cfg, recipients, subject, text_body, html_body),
+            daemon=True,
+        )
+        thread.start()
+    else:
+        _send_email_smtp(mail_cfg, recipients, subject, text_body, html_body)
+    return True
+
 
 # ---------------------------------------------------------------------------
 # Helper: notify users when a book is restocked
@@ -967,6 +1139,7 @@ def cart():
             db.session.add(order_item)
 
         db.session.commit()
+        notify_admin_new_order(new_order, items, source='Online Cart')
         session.pop('cart', None)
         flash(f'Order completed successfully! Invoice #{invoice_number} generated.', 'success')
         return redirect(url_for('invoice_view', invoice_no=invoice_number))
@@ -1058,6 +1231,7 @@ def staff_pos():
             db.session.add(order_item)
 
         db.session.commit()
+        notify_admin_new_order(new_order, items, source='Staff POS Counter')
         session.pop('pos_cart', None)
         flash(f'Bill #{invoice_number} generated successfully and stock updated!', 'success')
         return redirect(url_for('invoice_view', invoice_no=invoice_number))
