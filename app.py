@@ -970,7 +970,6 @@ def login():
         user = User.query.filter_by(username=form.username.data).first()
         if user and user.check_password(form.password.data):
             login_user(user, remember=form.remember.data)
-            flash(f'Welcome back, {user.username}! ({user.role.capitalize()} role active)', 'success')
             # Route by role appropriately
             if user.role == 'admin':
                 return redirect(url_for('admin_dashboard'))
