@@ -78,69 +78,209 @@
   </div>
 </div>
 
-<!-- Books Inventory Table -->
+<!-- Books Inventory Management (Category-Wise) -->
 <div class="card border-0 shadow-sm rounded-4 p-4">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h5 class="fw-bold mb-0"><i class="bi bi-journal-album text-primary me-2"></i>Book Inventory Management</h5>
-    <span class="badge bg-light text-secondary border rounded-pill">{{ books|length }} books in database</span>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div>
+      <h5 class="fw-bold mb-1"><i class="bi bi-journal-album text-primary me-2"></i>Book Inventory Management (Category-Wise)</h5>
+      <span class="text-secondary small">{{ grouped_categories|length }} categories &bull; {{ books|length }} books in database</span>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <div class="input-group input-group-sm" style="width: 240px;">
+        <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-secondary"></i></span>
+        <input type="text" id="adminBookSearch" class="form-control border-start-0" placeholder="Search title, author, supplier...">
+      </div>
+      <button type="button" id="toggleAllCatsBtn" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+        <i class="bi bi-arrows-expand me-1"></i>Expand All
+      </button>
+    </div>
   </div>
 
-  <div class="table-responsive">
-    <table class="table table-hover align-middle">
-      <thead class="table-light small">
-        <tr>
-          <th>ID</th>
-          <th>Book</th>
-          <th>Category</th>
-          <th>Supplier</th>
-          <th>Price</th>
-          <th>Stock</th>
-          <th>Status</th>
-          <th class="text-end">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for b in books %}
-          <tr>
-            <td class="small text-secondary">#{{ b.id }}</td>
-            <td>
+  <!-- Category Filter Pills -->
+  <div class="cat-scroll mb-3 pb-2 border-bottom">
+    <button type="button" class="cat-pill active-cat admin-cat-filter" data-cat-filter="all">
+      All Categories ({{ books|length }})
+    </button>
+    {% for grp in grouped_categories %}
+      <button type="button" class="cat-pill admin-cat-filter" data-cat-filter="{{ grp.name|lower }}">
+        {{ grp.name }}
+        <span class="ms-1 px-2 py-0 rounded-pill" style="background:rgba(91,79,207,.12);font-size:.7rem;">{{ grp.books|length }}</span>
+      </button>
+    {% endfor %}
+  </div>
+
+  <!-- Category-wise Accordion Sections -->
+  <div class="accordion d-flex flex-column gap-3" id="adminCategoryAccordion">
+    {% for grp in grouped_categories %}
+      {% set cat_slug = 'catCollapse' ~ loop.index %}
+      <div class="accordion-item border rounded-4 overflow-hidden shadow-sm admin-cat-group" data-cat-name="{{ grp.name|lower }}">
+        <h2 class="accordion-header">
+          <button class="accordion-button {% if not loop.first %}collapsed{% endif %} fw-bold py-3 px-4 bg-light text-dark"
+                  type="button" data-bs-toggle="collapse" data-bs-target="#{{ cat_slug }}"
+                  aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="{{ cat_slug }}">
+            <div class="d-flex flex-wrap align-items-center justify-content-between w-100 me-3 gap-2">
               <div class="d-flex align-items-center gap-2">
-                {% if b.image_url %}
-                  <img src="{{ b.image_url }}" alt="" class="rounded-2 object-fit-cover" style="width: 32px; height: 42px;">
-                {% endif %}
-                <div>
-                  <div class="fw-bold text-dark">{{ b.title }}</div>
-                  <div class="small text-secondary">{{ b.author }}</div>
-                </div>
+                <i class="bi bi-tag-fill text-primary"></i>
+                <span>{{ grp.name }}</span>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill admin-grp-count">
+                  {{ grp.books|length }} book{{ 's' if grp.books|length != 1 else '' }}
+                </span>
               </div>
-            </td>
-            <td class="small"><span class="badge bg-light text-dark border">{{ b.category_rel.name if b.category_rel else 'General' }}</span></td>
-            <td class="small text-secondary">{{ b.supplier_rel.name if b.supplier_rel else '—' }}</td>
-            <td class="small fw-bold">₹{{ "%.2f"|format(b.price) }}</td>
-            <td class="small fw-semibold">{{ b.stock }}</td>
-            <td>
-              {% if b.stock <= 0 %}
-                <span class="badge bg-danger rounded-pill">Out of Stock</span>
-              {% elif b.is_low_stock %}
-                <span class="badge bg-warning text-dark rounded-pill">Low Stock</span>
-              {% else %}
-                <span class="badge bg-success rounded-pill">Available</span>
-              {% endif %}
-            </td>
-            <td class="text-end text-nowrap">
-              <a href="{{ url_for('admin_edit_book', book_id=b.id) }}" class="btn btn-sm btn-outline-secondary rounded-circle p-2 me-1" title="Edit">
-                <i class="bi bi-pencil"></i>
-              </a>
-              <form action="{{ url_for('admin_delete_book', book_id=b.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete {{ b.title }}?')">
-                <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle p-2" title="Delete">
-                  <i class="bi bi-trash"></i>
-                </button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+              <div class="d-flex align-items-center gap-2 small fw-semibold">
+                <span class="badge bg-white text-secondary border rounded-pill">{{ grp.total_stock }} units</span>
+                {% if grp.low_stock > 0 %}
+                  <span class="badge bg-warning-subtle text-warning border border-warning rounded-pill">{{ grp.low_stock }} alert{{ 's' if grp.low_stock != 1 else '' }}</span>
+                {% endif %}
+              </div>
+            </div>
+          </button>
+        </h2>
+        <div id="{{ cat_slug }}" class="accordion-collapse collapse {% if loop.first %}show{% endif %}">
+          <div class="accordion-body p-0">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small">
+                  <tr>
+                    <th class="ps-4">ID</th>
+                    <th>Book</th>
+                    <th>Supplier</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                    <th>Status</th>
+                    <th class="text-end pe-4">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for b in grp.books %}
+                    <tr class="admin-book-row" data-search="{{ (b.title ~ ' ' ~ b.author ~ ' ' ~ (b.supplier_rel.name if b.supplier_rel else '') ~ ' ' ~ grp.name)|lower }}">
+                      <td class="ps-4 small text-secondary">#{{ b.id }}</td>
+                      <td>
+                        <div class="d-flex align-items-center gap-2">
+                          {% if b.image_url %}
+                            <img src="{{ b.image_url }}" alt="" class="rounded-2 object-fit-cover flex-shrink-0" style="width: 32px; height: 42px;">
+                          {% endif %}
+                          <div>
+                            <div class="fw-bold text-dark">{{ b.title }}</div>
+                            <div class="small text-secondary">{{ b.author }}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="small text-secondary">{{ b.supplier_rel.name if b.supplier_rel else '—' }}</td>
+                      <td class="small fw-bold">₹{{ "%.2f"|format(b.price) }}</td>
+                      <td class="small fw-semibold">{{ b.stock }}</td>
+                      <td>
+                        {% if b.stock <= 0 %}
+                          <span class="badge bg-danger rounded-pill">Out of Stock</span>
+                        {% elif b.is_low_stock %}
+                          <span class="badge bg-warning text-dark rounded-pill">Low Stock</span>
+                        {% else %}
+                          <span class="badge bg-success rounded-pill">Available</span>
+                        {% endif %}
+                      </td>
+                      <td class="text-end text-nowrap pe-4">
+                        <a href="{{ url_for('admin_edit_book', book_id=b.id) }}" class="btn btn-sm btn-outline-secondary rounded-circle p-2 me-1" title="Edit">
+                          <i class="bi bi-pencil"></i>
+                        </a>
+                        <form action="{{ url_for('admin_delete_book', book_id=b.id) }}" method="POST" class="d-inline"
+                              data-title="{{ b.title }}" onsubmit="return confirm('Are you sure you want to delete ' + this.dataset.title + '?')">
+                          <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle p-2" title="Delete">
+                            <i class="bi bi-trash"></i>
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% else %}
+      <div class="text-center py-5 text-secondary">
+        <i class="bi bi-journal-x fs-1 d-block mb-2 opacity-50"></i>
+        No books found in the inventory.
+      </div>
+    {% endfor %}
   </div>
 </div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const filterButtons = document.querySelectorAll('.admin-cat-filter');
+    const catGroups = document.querySelectorAll('.admin-cat-group');
+    const searchInput = document.getElementById('adminBookSearch');
+    const toggleAllBtn = document.getElementById('toggleAllCatsBtn');
+    let activeCat = 'all';
+    let allExpanded = false;
+
+    function setCollapseState(groupEl, expand) {
+      const collapseEl = groupEl.querySelector('.accordion-collapse');
+      const headerBtn = groupEl.querySelector('.accordion-button');
+      if (!collapseEl || !headerBtn) return;
+      collapseEl.classList.toggle('show', expand);
+      headerBtn.classList.toggle('collapsed', !expand);
+      headerBtn.setAttribute('aria-expanded', expand ? 'true' : 'false');
+    }
+
+    function applyAdminFilters() {
+      const term = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      catGroups.forEach((group, idx) => {
+        const catName = group.dataset.catName;
+        const catMatches = (activeCat === 'all' || catName === activeCat);
+        const rows = group.querySelectorAll('.admin-book-row');
+        let visibleRows = 0;
+
+        rows.forEach(row => {
+          const matchesSearch = !term || row.dataset.search.includes(term);
+          row.style.display = matchesSearch ? '' : 'none';
+          if (matchesSearch) visibleRows++;
+        });
+
+        const showGroup = catMatches && visibleRows > 0;
+        group.style.display = showGroup ? '' : 'none';
+
+        const countBadge = group.querySelector('.admin-grp-count');
+        if (countBadge) {
+          countBadge.textContent = visibleRows + (visibleRows === 1 ? ' book' : ' books');
+        }
+
+        if (showGroup) {
+          if (term || activeCat !== 'all') {
+            setCollapseState(group, true);
+          } else if (!allExpanded) {
+            setCollapseState(group, idx === 0);
+          }
+        }
+      });
+    }
+
+    filterButtons.forEach(btn => {
+      btn.addEventListener('click', function () {
+        filterButtons.forEach(b => b.classList.remove('active-cat'));
+        this.classList.add('active-cat');
+        activeCat = this.dataset.catFilter;
+        applyAdminFilters();
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener('input', applyAdminFilters);
+    }
+
+    if (toggleAllBtn) {
+      toggleAllBtn.addEventListener('click', function () {
+        allExpanded = !allExpanded;
+        catGroups.forEach(group => {
+          if (group.style.display !== 'none') {
+            setCollapseState(group, allExpanded);
+          }
+        });
+        this.innerHTML = allExpanded
+          ? '<i class="bi bi-arrows-collapse me-1"></i>Collapse All'
+          : '<i class="bi bi-arrows-expand me-1"></i>Expand All';
+      });
+    }
+  });
+</script>
 {% endblock %}

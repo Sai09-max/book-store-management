@@ -1447,7 +1447,7 @@ def update_stock_qty(book_id):
 @login_required
 @role_required('admin')
 def admin_dashboard():
-    books = Book.query.all()
+    books = Book.query.order_by(Book.title.asc()).all()
     total_books = len(books)
     total_stock = sum(b.stock for b in books)
     low_stock = sum(1 for b in books if b.is_low_stock)
@@ -1456,9 +1456,31 @@ def admin_dashboard():
     total_revenue = db.session.query(db.func.sum(Order.net_amount)).scalar() or 0.0
     staff_count = User.query.filter(User.role.in_(['staff', 'manager'])).count()
 
+    # Group books alphabetically by category for category-wise admin management
+    grouped_map = {}
+    for b in books:
+        cat_name = b.category_rel.name if b.category_rel else 'General'
+        cat_id = b.category_id or 0
+        if cat_name not in grouped_map:
+            grouped_map[cat_name] = {
+                'id': cat_id,
+                'name': cat_name,
+                'books': [],
+                'total_stock': 0,
+                'low_stock': 0,
+            }
+        entry = grouped_map[cat_name]
+        entry['books'].append(b)
+        entry['total_stock'] += b.stock
+        if b.is_low_stock or b.stock <= 0:
+            entry['low_stock'] += 1
+
+    grouped_categories = sorted(grouped_map.values(), key=lambda c: c['name'].lower())
+
     return render_template(
         'admin.html',
         books=books,
+        grouped_categories=grouped_categories,
         total_books=total_books,
         total_stock=total_stock,
         low_stock=low_stock,

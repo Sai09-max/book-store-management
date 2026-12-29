@@ -87,6 +87,8 @@ class BookStoreTestCase(unittest.TestCase):
         }, follow_redirects=True)
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Book Store Management Admin', response.data)
+        self.assertIn(b'Category-Wise', response.data)
+        self.assertIn(b'adminCategoryAccordion', response.data)
         self.assertNotIn(b'Welcome back', response.data)
         print("\n[PASS] TC01: Enter valid username/password -> Login successful")
 

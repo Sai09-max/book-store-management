@@ -508,6 +508,15 @@ body.dark-mode .cat-pill {
 }
 body.dark-mode .table { color: #f1f3f9; }
 body.dark-mode .table-light { background-color: #232738 !important; color: #f1f3f9 !important; }
+body.dark-mode .accordion-item,
+body.dark-mode .accordion-body {
+  background-color: #1a1c29 !important;
+  color: #f1f3f9 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .accordion-button::after {
+  filter: invert(1);
+}
 body.dark-mode .form-control,
 body.dark-mode .form-select {
   background-color: #232738;
