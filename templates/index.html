@@ -132,7 +132,7 @@
 <!-- ══════════════════════════════════════════════════
      CATEGORY PILLS
 ══════════════════════════════════════════════════ -->
-<div class="d-flex align-items-center gap-2 mb-3">
+<div id="catalog-results" class="d-flex align-items-center gap-2 mb-3" style="scroll-margin-top: 84px;">
   <span class="section-label me-1">Categories</span>
   <div class="cat-scroll flex-grow-1">
     <a href="{{ url_for('index', q=query, stock=stock_filter, sort=current_sort) }}"
@@ -313,5 +313,16 @@
   </div>
   {% endfor %}
 </div>
+
+{% if query or selected_category or stock_filter or current_sort != 'popular' %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const resultsEl = document.getElementById('catalog-results');
+    if (resultsEl) {
+      resultsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+</script>
+{% endif %}
 
 {% endblock %}

@@ -132,10 +132,16 @@ class BookStoreTestCase(unittest.TestCase):
     # TC04: Search book by title -> Matching books displayed
     # -------------------------------------------------------------------------
     def test_tc04_search_book(self):
+        home_resp = self.client.get('/')
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertNotIn(b'scrollIntoView', home_resp.data)
+
         response = self.client.get('/?q=Software+Engineering')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Software Engineering', response.data)
         self.assertIn(b'Roger S. Pressman', response.data)
+        self.assertIn(b'id="catalog-results"', response.data)
+        self.assertIn(b'scrollIntoView', response.data)
         print("[PASS] TC04: Search book by title -> Matching books displayed")
 
     # -------------------------------------------------------------------------
