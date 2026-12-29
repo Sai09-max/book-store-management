@@ -37,7 +37,11 @@
 /* ── Base ───────────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  max-width: 100%;
+}
 
 body {
   font-family: 'Roboto', 'Inter', system-ui, sans-serif;
@@ -48,6 +52,8 @@ body {
   background-attachment: fixed;
   color: var(--c-ink);
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: clip;
   letter-spacing: -.012em;
   line-height: 1.6;
 }
@@ -112,11 +118,12 @@ img { display:block; }
 
 .nav-link-pill {
   color: rgba(255,255,255,.72) !important;
-  font-size:.88rem; font-weight:600;
-  padding:.44rem 1rem !important;
+  font-size:.85rem; font-weight:600;
+  padding:.42rem .8rem !important;
   border-radius:var(--r-pill);
   transition: all .22s var(--ease-spring);
   display:inline-flex; align-items:center; gap:6px;
+  white-space:nowrap;
 }
 .nav-link-pill:hover, .nav-link-pill.active {
   color:#fff !important;
@@ -200,7 +207,7 @@ img { display:block; }
 }
 .hero-search input {
   border:none; outline:none;
-  font-size:.95rem; flex:1;
+  font-size:.95rem; flex:1; min-width:0;
   background:transparent; color:var(--c-ink);
 }
 .hero-search input::placeholder { color:var(--c-muted); }
@@ -266,6 +273,7 @@ img { display:block; }
 /* ── Category Pills ─────────────────────────────────────────────────────── */
 .cat-scroll { 
   display:flex; gap:.5rem; overflow-x:auto; padding-bottom:.4rem;
+  min-width:0; max-width:100%;
   scrollbar-width:none;
 }
 .cat-scroll::-webkit-scrollbar { display:none; }
@@ -509,6 +517,29 @@ body.dark-mode .form-select {
 body.dark-mode .form-control:focus {
   background-color: #272c3f;
   color: #ffffff;
+}
+
+/* ── Responsive Navbar & Hero ───────────────────────────────────────────── */
+@media (max-width: 1200px) {
+  .nav-link-pill {
+    font-size: .8rem;
+    padding: .36rem .62rem !important;
+    gap: 5px;
+  }
+  .hero-wrap {
+    padding: 2.75rem 2rem;
+  }
+}
+
+@media (max-width: 576px) {
+  .hero-wrap {
+    padding: 1.75rem 1.25rem;
+    border-radius: var(--r-lg);
+  }
+  .hero-search .btn-search {
+    padding: .55rem 1rem;
+    font-size: .84rem;
+  }
 }
 
 /* ── Print ──────────────────────────────────────────────────────────────── */

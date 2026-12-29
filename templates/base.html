@@ -39,10 +39,10 @@
 
   <!-- ── Navbar ─────────────────────────────────────────────────────────── -->
   <nav class="navbar navbar-expand-lg navbar-dark navbar-bs sticky-top py-2 no-print">
-    <div class="container">
+    <div class="container-fluid px-3 px-xl-4" style="max-width: 1400px;">
 
       <!-- Brand -->
-      <a class="navbar-brand d-flex align-items-center gap-2 text-decoration-none" href="{{ url_for('index') }}">
+      <a class="navbar-brand d-flex align-items-center gap-2 text-decoration-none flex-shrink-0" href="{{ url_for('index') }}">
         <div class="brand-mark">
           <i class="bi bi-book-half"></i>
         </div>
@@ -60,7 +60,7 @@
 
       <div class="collapse navbar-collapse" id="navMain">
         <!-- Left nav -->
-        <ul class="navbar-nav me-auto ms-lg-3 mb-2 mb-lg-0 gap-1">
+        <ul class="navbar-nav me-auto ms-lg-2 mb-2 mb-lg-0 gap-1">
           <li class="nav-item">
             <a class="nav-link nav-link-pill" href="{{ url_for('index') }}">
               <i class="bi bi-grid-3x3-gap-fill"></i> Catalog
@@ -120,10 +120,10 @@
         </ul>
 
         <!-- Right nav -->
-        <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-1 gap-xl-2 flex-shrink-0">
           <!-- Dark/Light Theme Toggle -->
           <li class="nav-item">
-            <button id="themeToggleBtn" type="button" class="btn btn-sm rounded-pill px-3 py-1 text-light border border-secondary border-opacity-50"
+            <button id="themeToggleBtn" type="button" class="btn btn-sm rounded-pill px-2 px-xl-3 py-1 text-light border border-secondary border-opacity-50"
                     onclick="toggleDarkMode()" title="Toggle Dark/Light Mode" style="background:rgba(255,255,255,.08);">
               <i class="bi bi-moon-stars-fill" id="themeIcon" style="color:var(--c-gold-light);"></i>
             </button>
@@ -131,10 +131,10 @@
 
           <!-- Wishlist -->
           <li class="nav-item">
-            <a class="nav-link nav-link-pill px-3 position-relative" href="{{ url_for('wishlist') }}"
+            <a class="nav-link nav-link-pill px-2 px-xl-3 position-relative" href="{{ url_for('wishlist') }}"
                style="background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12);" title="My Wishlist">
               <i class="bi bi-heart-fill text-danger"></i>
-              <span class="fw-semibold small d-none d-sm-inline">Wishlist</span>
+              <span class="fw-semibold small d-inline d-lg-none d-xl-inline">Wishlist</span>
               {% if wishlist_count > 0 %}
                 <span class="badge bg-danger rounded-pill px-2 ms-1" style="font-size:.65rem;">{{ wishlist_count }}</span>
               {% endif %}
@@ -143,10 +143,10 @@
 
           <!-- Cart -->
           <li class="nav-item">
-            <a class="nav-link nav-link-pill px-3 position-relative" href="{{ url_for('cart') }}"
-               style="background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12);">
+            <a class="nav-link nav-link-pill px-2 px-xl-3 position-relative" href="{{ url_for('cart') }}"
+               style="background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12);" title="Shopping Cart">
               <i class="bi bi-bag-heart-fill" style="color:var(--c-gold-light);"></i>
-              <span class="fw-semibold small">Cart</span>
+              <span class="fw-semibold small d-inline d-lg-none d-xl-inline">Cart</span>
               {% if cart_count > 0 %}
                 <span class="badge bg-danger rounded-pill px-2 ms-1" style="font-size:.65rem;">{{ cart_count }}</span>
               {% endif %}
@@ -155,7 +155,7 @@
 
           {% if current_user.is_authenticated %}
             <li class="nav-item dropdown ms-lg-1">
-              <a class="nav-link dropdown-toggle d-flex align-items-center gap-2 px-3 py-1 rounded-pill text-light"
+              <a class="nav-link dropdown-toggle d-flex align-items-center gap-1 gap-xl-2 px-2 px-xl-3 py-1 rounded-pill text-light text-nowrap"
                  href="#" role="button" data-bs-toggle="dropdown"
                  style="background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.12);">
                 <i class="bi bi-person-circle fs-5" style="color:var(--c-gold-light);"></i>
