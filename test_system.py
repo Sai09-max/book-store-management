@@ -16,8 +16,9 @@ Explicitly tests all 10 Test Cases from Section 5 of the Project Specification:
 """
 
 import unittest
+from datetime import datetime
 from unittest.mock import patch, MagicMock
-from app import app, db, User, Book, Category, Order, OrderItem
+from app import app, db, User, Book, Category, Order, OrderItem, _parse_sqlite_dt, sync_sqlite_to_external_db
 
 class BookStoreTestCase(unittest.TestCase):
     def setUp(self):
@@ -57,7 +58,7 @@ class BookStoreTestCase(unittest.TestCase):
                 db.session.add(cat)
                 db.session.flush()
 
-            # Ensure Sample Book exists
+            # Ensure Sample Book exists and has enough stock for tests
             book = Book.query.filter_by(title="Software Engineering: A Practitioner's Approach").first()
             if not book:
                 book = Book(
@@ -69,6 +70,8 @@ class BookStoreTestCase(unittest.TestCase):
                     min_stock_alert=10
                 )
                 db.session.add(book)
+            elif book.stock < 10:
+                book.stock = 18
 
             db.session.commit()
 
@@ -202,6 +205,8 @@ class BookStoreTestCase(unittest.TestCase):
         with app.app_context():
             updated_book = Book.query.get(book_id)
             self.assertEqual(updated_book.stock, initial_stock - 2)
+            updated_book.stock = initial_stock
+            db.session.commit()
         print("[PASS] TC07: Complete a sale -> Stock reduced and invoice saved")
 
     # -------------------------------------------------------------------------
@@ -325,6 +330,14 @@ class BookStoreTestCase(unittest.TestCase):
             db.session.commit()
 
         print("[PASS] TC12: Automatic admin email sent on Staff POS checkout")
+
+    def test_tc13_external_db_sync_guards(self):
+        self.assertIsInstance(_parse_sqlite_dt('2026-12-29 21:00:00'), datetime)
+        self.assertIsNone(_parse_sqlite_dt(None))
+        with app.app_context():
+            # Already populated DB must skip re-importing app.db
+            self.assertFalse(sync_sqlite_to_external_db())
+        print("[PASS] TC13: External DB sync guard and timestamp parsing verified")
 
 if __name__ == '__main__':
     print("=" * 70)

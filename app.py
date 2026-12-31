@@ -17,6 +17,7 @@ import html
 import os
 import random
 import smtplib
+import sqlite3
 import threading
 from datetime import datetime, timedelta
 from email.message import EmailMessage
@@ -27,6 +28,7 @@ from flask import (
 )
 from werkzeug.utils import secure_filename
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import text
 from flask_login import (
     LoginManager, login_user, logout_user, login_required, current_user, UserMixin
 )
@@ -463,9 +465,180 @@ def load_user(user_id):
 # ---------------------------------------------------------------------------
 # Database Seeding & Setup
 # ---------------------------------------------------------------------------
+def _parse_sqlite_dt(value):
+    """Parse SQLite timestamp strings into Python datetime objects."""
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _sqlite_rows(conn, table_name):
+    """Return all rows for a table in SQLite if that table exists."""
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (table_name,),
+    ).fetchone()
+    if not exists:
+        return []
+    return conn.execute(f'SELECT * FROM "{table_name}" ORDER BY id ASC').fetchall()
+
+
+def sync_sqlite_to_external_db(sqlite_path=None):
+    """Copy bundled app.db data into an empty external DB (e.g. Render PostgreSQL) once."""
+    sqlite_path = sqlite_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'app.db')
+    if not os.path.isfile(sqlite_path):
+        return False
+    if Book.query.count() > 0 or User.query.count() > 0:
+        return False
+
+    conn = sqlite3.connect(sqlite_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        for r in _sqlite_rows(conn, 'users'):
+            db.session.add(User(
+                id=r['id'],
+                username=r['username'],
+                email=r['email'],
+                password_hash=r['password_hash'],
+                role=r['role'],
+                phone=r['phone'],
+                created_at=_parse_sqlite_dt(r['created_at']),
+                points=r['points'] if 'points' in r.keys() else 0,
+            ))
+        db.session.flush()
+
+        for r in _sqlite_rows(conn, 'categories'):
+            db.session.add(Category(
+                id=r['id'],
+                name=r['name'],
+                description=r['description'],
+            ))
+        for r in _sqlite_rows(conn, 'suppliers'):
+            db.session.add(Supplier(
+                id=r['id'],
+                name=r['name'],
+                contact_person=r['contact_person'],
+                email=r['email'],
+                phone=r['phone'],
+                address=r['address'],
+            ))
+        db.session.flush()
+
+        for r in _sqlite_rows(conn, 'books'):
+            db.session.add(Book(
+                id=r['id'],
+                title=r['title'],
+                author=r['author'],
+                category_id=r['category_id'],
+                supplier_id=r['supplier_id'],
+                price=r['price'],
+                stock=r['stock'],
+                min_stock_alert=r['min_stock_alert'],
+                description=r['description'],
+                image_url=r['image_url'],
+                rating=r['rating'],
+                reviews_count=r['reviews_count'],
+            ))
+        db.session.flush()
+
+        for r in _sqlite_rows(conn, 'orders'):
+            db.session.add(Order(
+                id=r['id'],
+                invoice_no=r['invoice_no'],
+                customer_id=r['customer_id'],
+                customer_name=r['customer_name'],
+                customer_phone=r['customer_phone'],
+                staff_id=r['staff_id'],
+                subtotal=r['subtotal'],
+                discount_pct=r['discount_pct'],
+                discount_amount=r['discount_amount'],
+                tax_amount=r['tax_amount'],
+                net_amount=r['net_amount'],
+                payment_method=r['payment_method'],
+                status=r['status'],
+                created_at=_parse_sqlite_dt(r['created_at']),
+            ))
+        db.session.flush()
+
+        for r in _sqlite_rows(conn, 'order_items'):
+            db.session.add(OrderItem(
+                id=r['id'],
+                order_id=r['order_id'],
+                book_id=r['book_id'],
+                book_title=r['book_title'],
+                unit_price=r['unit_price'],
+                quantity=r['quantity'],
+                subtotal=r['subtotal'],
+                returned_quantity=r['returned_quantity'],
+            ))
+        db.session.flush()
+
+        for r in _sqlite_rows(conn, 'book_returns'):
+            db.session.add(BookReturn(
+                id=r['id'],
+                order_id=r['order_id'],
+                order_item_id=r['order_item_id'],
+                book_id=r['book_id'],
+                quantity=r['quantity'],
+                refund_amount=r['refund_amount'],
+                reason=r['reason'],
+                processed_by=r['processed_by'],
+                created_at=_parse_sqlite_dt(r['created_at']),
+            ))
+
+        for r in _sqlite_rows(conn, 'book_reviews'):
+            db.session.add(BookReview(
+                id=r['id'],
+                book_id=r['book_id'],
+                user_id=r['user_id'],
+                reviewer_name=r['reviewer_name'],
+                rating=r['rating'],
+                comment=r['comment'],
+                created_at=_parse_sqlite_dt(r['created_at']),
+            ))
+
+        for r in _sqlite_rows(conn, 'stock_remainders'):
+            db.session.add(StockRemainder(
+                id=r['id'],
+                user_id=r['user_id'],
+                book_id=r['book_id'],
+                created_at=_parse_sqlite_dt(r['created_at']),
+                notified=bool(r['notified']),
+            ))
+
+        db.session.commit()
+
+        if db.engine.dialect.name == 'postgresql':
+            for tbl in (
+                'users', 'categories', 'suppliers', 'books',
+                'orders', 'order_items', 'book_returns', 'book_reviews', 'stock_remainders'
+            ):
+                db.session.execute(text(
+                    f"SELECT setval(pg_get_serial_sequence('{tbl}', 'id'), "
+                    f"COALESCE((SELECT MAX(id) FROM {tbl}), 1), true)"
+                ))
+            db.session.commit()
+
+        app.logger.info('Migrated initial data from %s to external database.', sqlite_path)
+        return True
+    except Exception as exc:
+        db.session.rollback()
+        app.logger.error('Initial SQLite-to-external DB migration failed: %s', exc)
+        return False
+    finally:
+        conn.close()
+
+
 def init_db():
     """Initializes tables and populates default categories, suppliers, books, and accounts."""
     db.create_all()
+    if not app.config['SQLALCHEMY_DATABASE_URI'].startswith('sqlite'):
+        sync_sqlite_to_external_db()
 
     # 1. Seed Roles & Default Accounts
     default_users = [
